@@ -160,7 +160,7 @@ public final class Hmac {
         if (encoded.length() == 0) {
             return path;
         }
-        return path + "?" + encoded;
+        return path + (path.indexOf('?') >= 0 ? "&" : "?") + encoded;
     }
 
     public static Long asLong(Object value) {

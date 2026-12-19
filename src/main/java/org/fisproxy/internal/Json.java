@@ -57,7 +57,28 @@ public final class Json {
         if (value == null || value.isEmpty()) {
             return Map.of();
         }
-        return Collections.unmodifiableMap(new LinkedHashMap<>(value));
+        Map<String, Object> copy = new LinkedHashMap<>(value.size());
+        for (Map.Entry<String, ?> entry : value.entrySet()) {
+            copy.put(entry.getKey(), freezeValue(entry.getValue()));
+        }
+        return Collections.unmodifiableMap(copy);
+    }
+
+    private static Object freezeValue(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            return freeze(asObject(map));
+        }
+        if (value instanceof List<?> list) {
+            if (list.isEmpty()) {
+                return List.of();
+            }
+            List<Object> copy = new ArrayList<>(list.size());
+            for (Object item : list) {
+                copy.add(freezeValue(item));
+            }
+            return Collections.unmodifiableList(copy);
+        }
+        return value;
     }
 
     private static void write(Object value, StringBuilder output, int depth) {

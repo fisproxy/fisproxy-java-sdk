@@ -8,7 +8,7 @@ import org.fisproxy.internal.Json;
 /** Session plus connection entrances from {@code GET /api/v1/sessions/status}. */
 public final class SessionStatus {
     private final boolean running;
-    private final Map<String, Object> session;
+    private final SessionInfo session;
     private final String address;
     private final String entrance;
     private final List<Entrance> entrances;
@@ -16,13 +16,13 @@ public final class SessionStatus {
 
     public SessionStatus(
             boolean running,
-            Map<String, Object> session,
+            SessionInfo session,
             String address,
             String entrance,
             List<Entrance> entrances,
             Map<String, Object> raw) {
         this.running = running;
-        this.session = session == null ? null : Json.freeze(session);
+        this.session = session;
         this.address = address;
         this.entrance = entrance;
         this.entrances = List.copyOf(entrances);
@@ -31,7 +31,7 @@ public final class SessionStatus {
 
     public static SessionStatus fromResponse(Map<String, Object> payload) {
         Object sessionValue = payload.get("session");
-        Map<String, Object> session = sessionValue instanceof Map<?, ?> map ? Json.asObject(map) : null;
+        SessionInfo session = sessionValue instanceof Map<?, ?> ? SessionInfo.fromMapping(sessionValue) : null;
         List<Entrance> entrances = new ArrayList<>();
         Object rawEntrances = payload.get("entrances");
         if (rawEntrances instanceof List<?> items) {
@@ -63,14 +63,17 @@ public final class SessionStatus {
         return running;
     }
 
-    public Map<String, Object> session() {
+    /** Active session summary, or {@code null} when idle. */
+    public SessionInfo session() {
         return session;
     }
 
+    /** Primary Minecraft connect address ({@code {sessionId}.{host}}), or {@code null} when idle. */
     public String address() {
         return address;
     }
 
+    /** Same as {@link #address()}. */
     public String entrance() {
         return entrance;
     }

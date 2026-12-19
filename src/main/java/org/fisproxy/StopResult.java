@@ -8,19 +8,19 @@ import org.fisproxy.internal.Json;
 public final class StopResult {
     private final int duration;
     private final String deduction;
-    private final Map<String, Object> session;
+    private final SessionInfo session;
     private final int canceledOperations;
     private final Map<String, Object> raw;
 
     public StopResult(
             int duration,
             String deduction,
-            Map<String, Object> session,
+            SessionInfo session,
             int canceledOperations,
             Map<String, Object> raw) {
         this.duration = duration;
         this.deduction = deduction;
-        this.session = session == null ? null : Json.freeze(session);
+        this.session = session;
         this.canceledOperations = canceledOperations;
         this.raw = Json.freeze(raw);
     }
@@ -35,23 +35,27 @@ public final class StopResult {
         return new StopResult(
                 Math.toIntExact(duration),
                 DecimalStrings.decimalStr(deduction == null ? 0 : deduction),
-                sessionValue instanceof Map<?, ?> map ? Json.asObject(map) : null,
+                sessionValue instanceof Map<?, ?> ? SessionInfo.fromMapping(sessionValue) : null,
                 Math.toIntExact(canceled),
                 payload);
     }
 
+    /** Billed duration in minutes. */
     public int duration() {
         return duration;
     }
 
+    /** Deducted amount as a decimal string (do not convert to floating point). */
     public String deduction() {
         return deduction;
     }
 
-    public Map<String, Object> session() {
+    /** Snapshot of the session before stopping, or {@code null} if only queued operations were canceled. */
+    public SessionInfo session() {
         return session;
     }
 
+    /** Number of in-flight operations canceled by this stop request. */
     public int canceledOperations() {
         return canceledOperations;
     }

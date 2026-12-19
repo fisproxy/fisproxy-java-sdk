@@ -9,4 +9,12 @@ public final class FisProxy extends Client {
     public FisProxy(String token, ClientOptions options) {
         super(token, options);
     }
+
+    public static Client fromEnv() {
+        return Client.fromEnv();
+    }
+
+    public static Client fromEnv(ClientOptions options) {
+        return Client.fromEnv(options);
+    }
 }

@@ -13,10 +13,15 @@ public final class Operation {
     private final String id;
     private final String kind;
     private final String status;
+    private final String displayStatus;
+    private final String failureSeverity;
     private final String progressPhase;
     private final Map<String, Object> result;
     private final String message;
     private final String errorCode;
+    private final String createdAt;
+    private final String updatedAt;
+    private final String completedAt;
     private final Map<String, Object> raw;
 
     public Operation(
@@ -28,13 +33,35 @@ public final class Operation {
             String message,
             String errorCode,
             Map<String, Object> raw) {
+        this(id, kind, status, null, null, progressPhase, result, message, errorCode, null, null, null, raw);
+    }
+
+    public Operation(
+            String id,
+            String kind,
+            String status,
+            String displayStatus,
+            String failureSeverity,
+            String progressPhase,
+            Map<String, Object> result,
+            String message,
+            String errorCode,
+            String createdAt,
+            String updatedAt,
+            String completedAt,
+            Map<String, Object> raw) {
         this.id = id;
         this.kind = kind;
         this.status = status;
+        this.displayStatus = displayStatus;
+        this.failureSeverity = failureSeverity;
         this.progressPhase = progressPhase;
         this.result = Json.freeze(result);
         this.message = message;
         this.errorCode = errorCode;
+        this.createdAt = createdAt;
+        this.updatedAt = updatedAt;
+        this.completedAt = completedAt;
         this.raw = Json.freeze(raw);
     }
 
@@ -47,16 +74,19 @@ public final class Operation {
         Map<String, Object> result = resultValue instanceof Map<?, ?> resultMap
                 ? Json.asObject(resultMap)
                 : Map.of();
-        Object messageValue = data.get("message");
-        Object errorValue = data.get("errorCode");
         return new Operation(
                 stringify(data.get("id")),
                 stringify(data.get("kind")),
                 stringify(data.get("status")),
+                stringOrNull(data.get("displayStatus")),
+                stringOrNull(data.get("failureSeverity")),
                 stringify(data.get("progressPhase")),
                 result,
-                messageValue instanceof String text ? text : null,
-                errorValue instanceof String text ? text : null,
+                stringOrNull(data.get("message")),
+                stringOrNull(data.get("errorCode")),
+                stringOrNull(data.get("createdAt")),
+                stringOrNull(data.get("updatedAt")),
+                stringOrNull(data.get("completedAt")),
                 data);
     }
 
@@ -68,8 +98,33 @@ public final class Operation {
         return kind;
     }
 
+    /** Parsed {@link OperationKind}, or {@code null} if unknown. */
+    public OperationKind kindEnum() {
+        return OperationKind.fromValue(kind);
+    }
+
     public String status() {
         return status;
+    }
+
+    /** Parsed {@link OperationStatus}, or {@code null} if unknown. */
+    public OperationStatus statusEnum() {
+        return OperationStatus.fromValue(status);
+    }
+
+    /** User-facing display status (user-caused failures may appear as {@code canceled}), or {@code null}. */
+    public String displayStatus() {
+        return displayStatus;
+    }
+
+    /** Parsed {@link #displayStatus()}, or {@code null} if absent/unknown. */
+    public OperationStatus displayStatusEnum() {
+        return OperationStatus.fromValue(displayStatus);
+    }
+
+    /** Failure severity ({@code user} or {@code system}), or {@code null}. */
+    public String failureSeverity() {
+        return failureSeverity;
     }
 
     public String progressPhase() {
@@ -88,6 +143,18 @@ public final class Operation {
         return errorCode;
     }
 
+    public String createdAt() {
+        return createdAt;
+    }
+
+    public String updatedAt() {
+        return updatedAt;
+    }
+
+    public String completedAt() {
+        return completedAt;
+    }
+
     public Map<String, Object> raw() {
         return raw;
     }
@@ -100,6 +167,15 @@ public final class Operation {
         return "succeeded".equals(status);
     }
 
+    public boolean failed() {
+        return "failed".equals(status);
+    }
+
+    public boolean canceled() {
+        return "canceled".equals(status);
+    }
+
+    /** Whether the relay/router has durably ACKed the route for this operation. */
     public boolean routeAcked() {
         return Boolean.TRUE.equals(result.get("routeAcked"));
     }
@@ -117,14 +193,18 @@ public final class Operation {
         if (!(rawEntrances instanceof List<?> items)) {
             return List.of();
         }
-        List<Entrance> result = new ArrayList<>();
+        List<Entrance> entrances = new ArrayList<>();
         for (Object item : items) {
-            result.add(Entrance.fromMapping(item));
+            entrances.add(Entrance.fromMapping(item));
         }
-        return List.copyOf(result);
+        return List.copyOf(entrances);
     }
 
     private static String stringify(Object value) {
         return value == null ? "" : String.valueOf(value);
+    }
+
+    private static String stringOrNull(Object value) {
+        return value instanceof String text ? text : null;
     }
 }

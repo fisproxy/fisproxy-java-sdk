@@ -91,4 +91,12 @@ class HmacTest {
         assertEquals("api.fisproxy.org", parsed.get("aud"));
         assertThrows(IllegalArgumentException.class, () -> Hmac.parseAdmissionPayload("not-a-token"));
     }
+
+    @Test
+    void withQueryPreservesExistingQueryParams() {
+        Map<String, Object> extra = new LinkedHashMap<>();
+        extra.put("b", "2");
+        assertEquals("/api/v1/test?a=1&b=2", Hmac.withQuery("/api/v1/test?a=1", extra));
+        assertEquals("/api/v1/test?b=2", Hmac.withQuery("/api/v1/test", extra));
+    }
 }

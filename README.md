@@ -6,7 +6,7 @@ Create an API token on the signed-in **API** page. The plaintext is shown once. 
 
 Default endpoint: `https://api.fisproxy.org`. Request signing is handled by the SDK.
 
-中文说明（含每个方法的调用方式与返回字段）见 [README.zh-CN.md](README.zh-CN.md).
+中文说明（含每个方法的调用方式、全部参数与返回字段）见 [README.zh-CN.md](README.zh-CN.md).
 
 ## Install
 
@@ -54,21 +54,47 @@ implementation 'com.github.fisproxy:fisproxy-java-sdk:v0.1.0'
 ## Quick start
 
 ```java
+import java.time.Duration;
 import org.fisproxy.Client;
 import org.fisproxy.Operation;
 import org.fisproxy.SessionStatus;
+import org.fisproxy.StartOptions;
 import org.fisproxy.UserProfile;
 
-Client client = Client.fromEnv(); // FISPROXY_API_TOKEN
-UserProfile me = client.me();
-System.out.println(me.balances().servicePoint()); // decimal string, not float
+try (Client client = Client.fromEnv()) { // FISPROXY_API_TOKEN
+    UserProfile me = client.me();
+    System.out.println(me.balances().servicePoint()); // decimal string, not float
 
-Operation operation = client.start();
-SessionStatus status = client.status();
-System.out.println(status.address()); // {sessionId}.{host}
+    Operation operation = client.start(StartOptions.builder()
+            .target("mc.hypixel.net")
+            .autoNfa(true)
+            .timeout(Duration.ofSeconds(180))
+            .build());
+    SessionStatus status = client.status();
+    System.out.println(status.address()); // {sessionId}.{host}
 
-client.stop();
+    client.stop();
+}
 ```
+
+## Async (`CompletableFuture`) & Cancellation
+
+Every method has a non-blocking `*Async` counterpart backed by `java.net.http.HttpClient#sendAsync` and a daemon polling scheduler (no `Thread.sleep`). Calling `future.cancel(true)` immediately cancels the in-flight HTTP request or polling timer:
+
+```java
+CompletableFuture<Operation> startFuture = client.startAsync(StartOptions.builder()
+        .target("mc.hypixel.net")
+        .autoNfa(true)
+        .build());
+
+// Cancel at any time without interrupting a worker thread:
+// startFuture.cancel(true);
+
+startFuture.thenCompose(op -> client.statusAsync())
+        .thenAccept(status -> System.out.println(status.address()));
+```
+
+Custom `HttpClient` instances (proxy, SSLContext, Executor) can be passed via `ClientOptions.builder().httpClient(customHttpClient)`.
 
 Environment:
 
@@ -78,24 +104,25 @@ Environment:
 | `FISPROXY_API_BASE` | Override API host. Default `https://api.fisproxy.org` |
 | `FISPROXY_CLIENT_ID` | Optional stable process id (`[A-Za-z0-9._~:-]{1,96}`) |
 
-`service_point` and `nfa_coin` are decimal strings. Do not convert them to floats.
+`service_point`, `nfa_coin`, service `rate`, and stop `deduction` are decimal strings. Do not convert them to floats.
 
 ## Methods
 
-| Method | Notes |
-|---|---|
-| `me()` | Profile, bindings, decimal `balances` |
-| `services()` | Visible services for `start(serviceId=...)` |
-| `status()` | `running`, `address`, `entrances` |
-| `entrances(serviceId)` | Host before start; `{sessionId}.{host}` after |
-| `start(StartOptions)` | Queues a start. `wait=true` (default) polls until success |
-| `changeIp(ChangeIpOptions)` | Queues an IP change. Default wait includes route ACK |
-| `stop()` | Stops billing and returns `{duration, deduction}` |
-| `getOperation` / `waitOperation` / `cancelOperation` | Follow async start / change-ip |
+| Sync | Async | Returns / Notes |
+|---|---|---|
+| `me()` | `meAsync()` | `UserProfile` (profile, decimal `balances`, `SessionInfo`, `NfaStock`) |
+| `services()` | `servicesAsync()` | `List<ServiceInfo>` for `StartOptions.serviceId(...)` |
+| `status()` | `statusAsync()` | `SessionStatus` (`running`, `SessionInfo`, `address`, `List<Entrance>`) |
+| `entrances(serviceId)` | `entrancesAsync(serviceId)` | `List<Entrance>` (`host` before start; `{sessionId}.{host}` after) |
+| `previousNfa(PreviousNfaOptions)` | `previousNfaAsync(...)` | `PreviousNfaPage` of reusable NFAs for `StartOptions.reuseNfaItemId(...)` |
+| `start(StartOptions)` | `startAsync(...)` | `Operation`. `wait=true` (default) polls until terminal status |
+| `changeIp(ChangeIpOptions)` | `changeIpAsync(...)` | `Operation`. Supports `preserveNfa` (non-Hypixel) and single-budget `waitRouteAck` |
+| `stop()` | `stopAsync()` | `StopResult` (`duration`, decimal `deduction`, `SessionInfo`) |
+| `getOperation` / `listOperations` / `cancelOperation` / `waitOperation` | `*Async` | Follow and filter async operations (`OperationStatus`, `OperationKind`) |
 
-`start` / `changeIp` send an `Idempotency-Key` automatically. Conflicts throw `ConflictException` with `existingOperation()`.
+`start` / `changeIp` send an `Idempotency-Key` automatically. Conflicts throw `ConflictException` with a typed `existingOperation()` (`Operation`).
 
-Start fields (all optional): `serviceId`, `target`, `autoNfa`, `nfaItemId`, `reuseNfaItemId`, `nfaSource`, `nfaSku`, `tryPreviousNfa`.
+`StartOptions` fields (all optional): `serviceId`, `target`, `autoNfa`, `reuseNfaItemId`, `tryPreviousNfa`, `personalMinecraftUuid`, `idempotencyKey`, `wait`, `timeout` / `timeoutSeconds`, `interval` / `intervalSeconds`.
 
 The Minecraft connect string is `status.address()` / `status.entrances().get(i).address()`. Change-ip rotates the exit; the entrance usually stays.
 
@@ -113,11 +140,11 @@ java -cp target/fisproxy-0.1.0.jar:examples SessionExample
 ## Errors
 
 - `AuthException` — token revoked, banned, or unauthorized
-- `AdmissionException` — the API rejected this request; transient cases are retried
+- `AdmissionException` — the API rejected this request; transient cases are retried once
 - `ConflictException` — another operation is already running (409)
 - `OperationFailedException` — async start / change-ip ended `failed` or `canceled`
 - `OperationTimeoutException` — polling deadline
-- `TransportException` — network failure
+- `TransportException` — network failure or interruption (preserves `getCause()`)
 
 ## License
 

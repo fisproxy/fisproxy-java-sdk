@@ -16,7 +16,11 @@ public class FisProxyException extends RuntimeException {
     }
 
     public FisProxyException(int status, Map<String, ?> payload, String message) {
-        super(combined(errorCodeOf(payload), message != null ? message : errorMessageOf(payload, "HTTP " + status)));
+        this(status, payload, message, null);
+    }
+
+    public FisProxyException(int status, Map<String, ?> payload, String message, Throwable cause) {
+        super(combined(errorCodeOf(payload), message != null ? message : errorMessageOf(payload, "HTTP " + status)), cause);
         this.status = status;
         this.payload = Json.freeze(payload);
         this.errorCode = errorCodeOf(this.payload);

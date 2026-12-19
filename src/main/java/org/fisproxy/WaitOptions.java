@@ -1,8 +1,9 @@
 package org.fisproxy;
 
+import java.time.Duration;
 import java.util.function.Predicate;
 
-/** Polling options for {@link Client#waitOperation(String, WaitOptions)}. */
+/** Polling options for {@link Client#waitOperation(String, WaitOptions)} and {@link Client#waitOperationAsync(String, WaitOptions)}. */
 public final class WaitOptions {
     private final double timeoutSeconds;
     private final double intervalSeconds;
@@ -42,16 +43,35 @@ public final class WaitOptions {
         private Builder() {
         }
 
+        /** Maximum wait duration (default 180 seconds). */
+        public Builder timeout(Duration timeout) {
+            if (timeout != null) {
+                this.timeoutSeconds = timeout.toNanos() / 1_000_000_000.0;
+            }
+            return this;
+        }
+
+        /** Maximum wait duration in seconds (default 180). */
         public Builder timeoutSeconds(double timeoutSeconds) {
             this.timeoutSeconds = timeoutSeconds;
             return this;
         }
 
+        /** Polling interval (default 1 second, minimum effective 50ms). */
+        public Builder interval(Duration interval) {
+            if (interval != null) {
+                this.intervalSeconds = interval.toNanos() / 1_000_000_000.0;
+            }
+            return this;
+        }
+
+        /** Polling interval in seconds (default 1). */
         public Builder intervalSeconds(double intervalSeconds) {
             this.intervalSeconds = intervalSeconds;
             return this;
         }
 
+        /** Custom stop condition; defaults to {@link Operation#terminal()}. */
         public Builder until(Predicate<Operation> until) {
             this.until = until;
             return this;
